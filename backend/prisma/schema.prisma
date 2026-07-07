@@ -1,0 +1,876 @@
+// ============================================================
+// ERP - PP/HDPE Woven Bag Trading & Manufacturing
+// Complete PostgreSQL Schema via Prisma
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// USERS & AUTHENTICATION
+// ============================================================
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  password     String
+  name         String
+  phone        String?
+  role         UserRole  @default(EMPLOYEE)
+  isActive     Boolean   @default(true)
+  avatar       String?
+  lastLogin    DateTime?
+  loginCount   Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  refreshTokens   RefreshToken[]
+  auditLogs       AuditLog[]
+  createdOrders   Order[]        @relation("OrderCreator")
+  createdInvoices Invoice[]      @relation("InvoiceCreator")
+  createdQuotes   Quotation[]    @relation("QuotationCreator")
+  createdPayments Payment[]      @relation("PaymentCreator")
+  createdExpenses Expense[]      @relation("ExpenseCreator")
+  stockMovements  StockMovement[] @relation("MovementCreator")
+  uploadedDocs    Document[]     @relation("DocumentUploader")
+  createdTxns     Transaction[]  @relation("TransactionCreator")
+  createdPurchases Purchase[]    @relation("PurchaseCreator")
+  createdTransport Transport[]   @relation("TransportCreator")
+
+  @@map("users")
+}
+
+enum UserRole {
+  OWNER
+  ACCOUNTANT
+  SALES_MANAGER
+  EMPLOYEE
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  isRevoked Boolean  @default(false)
+  ipAddress String?
+  userAgent String?
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+// ============================================================
+// COMPANY SETTINGS
+// ============================================================
+
+model CompanySetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  category    String   @default("general")
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
+  @@map("company_settings")
+}
+
+// ============================================================
+// CUSTOMERS
+// ============================================================
+
+model Customer {
+  id               String    @id @default(cuid())
+  customerCode     String    @unique
+  name             String
+  companyName      String?
+  phone            String
+  altPhone         String?
+  email            String?
+  address          String?
+  city             String?
+  state            String?
+  pincode          String?
+  country          String    @default("India")
+  gstNumber        String?
+  panNumber        String?
+  creditLimit      Decimal   @default(0) @db.Decimal(15, 2)
+  outstandingBal   Decimal   @default(0) @db.Decimal(15, 2)
+  totalPurchases   Decimal   @default(0) @db.Decimal(15, 2)
+  paymentTerms     String?
+  notes            String?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  orders         Order[]
+  invoices       Invoice[]
+  quotations     Quotation[]
+  payments       Payment[]
+  documents      Document[]
+  ledgerEntries  LedgerEntry[]
+
+  @@index([customerCode])
+  @@index([phone])
+  @@index([gstNumber])
+  @@index([isActive])
+  @@map("customers")
+}
+
+// ============================================================
+// SUPPLIERS
+// ============================================================
+
+model Supplier {
+  id              String    @id @default(cuid())
+  supplierCode    String    @unique
+  name            String
+  companyName     String?
+  phone           String
+  altPhone        String?
+  email           String?
+  address         String?
+  city            String?
+  state           String?
+  pincode         String?
+  gstNumber       String?
+  panNumber       String?
+  materialType    String?
+  paymentTerms    String?
+  creditDays      Int       @default(30)
+  outstandingAmt  Decimal   @default(0) @db.Decimal(15, 2)
+  totalPurchases  Decimal   @default(0) @db.Decimal(15, 2)
+  rating          Int?
+  notes           String?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  products      Product[]
+  purchases     Purchase[]
+  payments      Payment[]
+  documents     Document[]
+  ledgerEntries LedgerEntry[]
+
+  @@index([supplierCode])
+  @@index([phone])
+  @@index([isActive])
+  @@map("suppliers")
+}
+
+// ============================================================
+// PRODUCTS
+// ============================================================
+
+model Product {
+  id             String    @id @default(cuid())
+  productCode    String    @unique
+  name           String
+  description    String?
+  bagType        BagType   @default(PP_WOVEN)
+  size           String?
+  gsm            Float?
+  colorCount     Int       @default(1)
+  printingType   String?
+  laminationType String?
+  weight         Float?
+  unit           String    @default("PCS")
+  hsnCode        String?
+  sellingRate    Decimal   @db.Decimal(15, 4)
+  purchaseRate   Decimal?  @db.Decimal(15, 4)
+  mrp            Decimal?  @db.Decimal(15, 4)
+  taxRate        Float     @default(18)
+  currentStock   Int       @default(0)
+  reservedStock  Int       @default(0)
+  minStock       Int       @default(0)
+  maxStock       Int?
+  location       String?
+  supplierId     String?
+  supplier       Supplier? @relation(fields: [supplierId], references: [id])
+  specifications Json?
+  images         String[]
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  orderItems     OrderItem[]
+  quotationItems QuotationItem[]
+  invoiceItems   InvoiceItem[]
+  stockMovements StockMovement[]
+  purchaseItems  PurchaseItem[]
+
+  @@index([productCode])
+  @@index([bagType])
+  @@index([isActive])
+  @@index([supplierId])
+  @@map("products")
+}
+
+enum BagType {
+  PP_WOVEN
+  HDPE
+  BOPP_LAMINATED
+  RICE_BAG
+  FEED_BAG
+  FERTILIZER_BAG
+  CEMENT_BAG
+  WALL_PUTTY_BAG
+  CHEMICAL_BAG
+  CUSTOM
+}
+
+// ============================================================
+// ORDERS
+// ============================================================
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String      @unique
+  customerId      String
+  customer        Customer    @relation(fields: [customerId], references: [id])
+  status          OrderStatus @default(DRAFT)
+  orderDate       DateTime    @default(now())
+  expectedDate    DateTime?
+  deliveryDate    DateTime?
+  subtotal        Decimal     @db.Decimal(15, 2)
+  taxAmount       Decimal     @default(0) @db.Decimal(15, 2)
+  discountAmount  Decimal     @default(0) @db.Decimal(15, 2)
+  transportCharge Decimal     @default(0) @db.Decimal(15, 2)
+  totalAmount     Decimal     @db.Decimal(15, 2)
+  paidAmount      Decimal     @default(0) @db.Decimal(15, 2)
+  remarks         String?
+  internalNotes   String?
+  priority        String      @default("NORMAL")
+  createdBy       String
+  creator         User        @relation("OrderCreator", fields: [createdBy], references: [id])
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+
+  items     OrderItem[]
+  invoice   Invoice?
+  transport Transport?
+
+  @@index([orderNumber])
+  @@index([customerId])
+  @@index([status])
+  @@index([orderDate])
+  @@map("orders")
+}
+
+enum OrderStatus {
+  DRAFT
+  CONFIRMED
+  PRODUCTION
+  READY
+  DISPATCHED
+  DELIVERED
+  CLOSED
+  CANCELLED
+}
+
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  description String?
+  quantity    Int
+  unit        String   @default("PCS")
+  rate        Decimal  @db.Decimal(15, 4)
+  taxRate     Float    @default(18)
+  taxAmount   Decimal  @db.Decimal(15, 2)
+  discount    Decimal  @default(0) @db.Decimal(15, 2)
+  total       Decimal  @db.Decimal(15, 2)
+  remarks     String?
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+// ============================================================
+// QUOTATIONS
+// ============================================================
+
+model Quotation {
+  id               String          @id @default(cuid())
+  quotationNumber  String          @unique
+  customerId       String
+  customer         Customer        @relation(fields: [customerId], references: [id])
+  version          Int             @default(1)
+  status           QuotationStatus @default(DRAFT)
+  quotationDate    DateTime        @default(now())
+  validUntil       DateTime?
+  subtotal         Decimal         @db.Decimal(15, 2)
+  taxAmount        Decimal         @default(0) @db.Decimal(15, 2)
+  discountAmount   Decimal         @default(0) @db.Decimal(15, 2)
+  transportCharge  Decimal         @default(0) @db.Decimal(15, 2)
+  totalAmount      Decimal         @db.Decimal(15, 2)
+  terms            String?
+  notes            String?
+  createdBy        String
+  creator          User            @relation("QuotationCreator", fields: [createdBy], references: [id])
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  deletedAt        DateTime?
+
+  items    QuotationItem[]
+  versions QuotationVersion[]
+
+  @@index([quotationNumber])
+  @@index([customerId])
+  @@index([status])
+  @@map("quotations")
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CONVERTED
+}
+
+model QuotationVersion {
+  id          String    @id @default(cuid())
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  version     Int
+  data        Json
+  changedBy   String
+  changedAt   DateTime  @default(now())
+
+  @@index([quotationId])
+  @@map("quotation_versions")
+}
+
+model QuotationItem {
+  id          String    @id @default(cuid())
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id])
+  description String?
+  quantity    Int
+  unit        String    @default("PCS")
+  rate        Decimal   @db.Decimal(15, 4)
+  taxRate     Float     @default(18)
+  taxAmount   Decimal   @db.Decimal(15, 2)
+  discount    Decimal   @default(0) @db.Decimal(15, 2)
+  total       Decimal   @db.Decimal(15, 2)
+  remarks     String?
+
+  @@index([quotationId])
+  @@index([productId])
+  @@map("quotation_items")
+}
+
+// ============================================================
+// INVOICES
+// ============================================================
+
+model Invoice {
+  id              String        @id @default(cuid())
+  invoiceNumber   String        @unique
+  invoiceType     InvoiceType   @default(TAX_INVOICE)
+  customerId      String
+  customer        Customer      @relation(fields: [customerId], references: [id])
+  orderId         String?       @unique
+  order           Order?        @relation(fields: [orderId], references: [id])
+  status          InvoiceStatus @default(DRAFT)
+  invoiceDate     DateTime      @default(now())
+  dueDate         DateTime?
+  placeOfSupply   String?
+  isInterState    Boolean       @default(false)
+  subtotal        Decimal       @db.Decimal(15, 2)
+  cgstAmount      Decimal       @default(0) @db.Decimal(15, 2)
+  sgstAmount      Decimal       @default(0) @db.Decimal(15, 2)
+  igstAmount      Decimal       @default(0) @db.Decimal(15, 2)
+  totalTax        Decimal       @default(0) @db.Decimal(15, 2)
+  discountAmount  Decimal       @default(0) @db.Decimal(15, 2)
+  transportCharge Decimal       @default(0) @db.Decimal(15, 2)
+  roundOff        Decimal       @default(0) @db.Decimal(15, 2)
+  totalAmount     Decimal       @db.Decimal(15, 2)
+  paidAmount      Decimal       @default(0) @db.Decimal(15, 2)
+  balanceAmount   Decimal       @db.Decimal(15, 2)
+  paymentTerms    String?
+  bankDetails     Json?
+  notes           String?
+  termsConditions String?
+  signature       String?
+  qrData          String?
+  createdBy       String
+  creator         User          @relation("InvoiceCreator", fields: [createdBy], references: [id])
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  items     InvoiceItem[]
+  payments  Payment[]
+  transport Transport?
+
+  @@index([invoiceNumber])
+  @@index([customerId])
+  @@index([status])
+  @@index([invoiceDate])
+  @@map("invoices")
+}
+
+enum InvoiceType {
+  GST_INVOICE
+  TAX_INVOICE
+  PROFORMA_INVOICE
+  DELIVERY_CHALLAN
+  CREDIT_NOTE
+  DEBIT_NOTE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product @relation(fields: [productId], references: [id])
+  description String?
+  quantity    Int
+  unit        String  @default("PCS")
+  rate        Decimal @db.Decimal(15, 4)
+  hsnCode     String?
+  taxRate     Float   @default(18)
+  cgst        Decimal @default(0) @db.Decimal(15, 2)
+  sgst        Decimal @default(0) @db.Decimal(15, 2)
+  igst        Decimal @default(0) @db.Decimal(15, 2)
+  discount    Decimal @default(0) @db.Decimal(15, 2)
+  amount      Decimal @db.Decimal(15, 2)
+  total       Decimal @db.Decimal(15, 2)
+
+  @@index([invoiceId])
+  @@index([productId])
+  @@map("invoice_items")
+}
+
+// ============================================================
+// PURCHASES
+// ============================================================
+
+model Purchase {
+  id             String         @id @default(cuid())
+  purchaseNumber String         @unique
+  supplierId     String
+  supplier       Supplier       @relation(fields: [supplierId], references: [id])
+  status         PurchaseStatus @default(DRAFT)
+  purchaseDate   DateTime       @default(now())
+  dueDate        DateTime?
+  invoiceRef     String?
+  subtotal       Decimal        @db.Decimal(15, 2)
+  taxAmount      Decimal        @default(0) @db.Decimal(15, 2)
+  discountAmount Decimal        @default(0) @db.Decimal(15, 2)
+  totalAmount    Decimal        @db.Decimal(15, 2)
+  paidAmount     Decimal        @default(0) @db.Decimal(15, 2)
+  balanceAmount  Decimal        @db.Decimal(15, 2)
+  notes          String?
+  createdBy      String
+  creator        User           @relation("PurchaseCreator", fields: [createdBy], references: [id])
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+
+  items    PurchaseItem[]
+  payments Payment[]
+
+  @@index([purchaseNumber])
+  @@index([supplierId])
+  @@index([status])
+  @@map("purchases")
+}
+
+enum PurchaseStatus {
+  DRAFT
+  CONFIRMED
+  RECEIVED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+model PurchaseItem {
+  id          String   @id @default(cuid())
+  purchaseId  String
+  purchase    Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  description String?
+  quantity    Int
+  unit        String   @default("PCS")
+  rate        Decimal  @db.Decimal(15, 4)
+  taxRate     Float    @default(18)
+  taxAmount   Decimal  @db.Decimal(15, 2)
+  discount    Decimal  @default(0) @db.Decimal(15, 2)
+  total       Decimal  @db.Decimal(15, 2)
+
+  @@index([purchaseId])
+  @@index([productId])
+  @@map("purchase_items")
+}
+
+// ============================================================
+// PAYMENTS
+// ============================================================
+
+model Payment {
+  id            String      @id @default(cuid())
+  paymentNumber String      @unique
+  paymentType   PaymentType
+  paymentMode   PaymentMode
+  customerId    String?
+  customer      Customer?   @relation(fields: [customerId], references: [id])
+  supplierId    String?
+  supplier      Supplier?   @relation(fields: [supplierId], references: [id])
+  invoiceId     String?
+  invoice       Invoice?    @relation(fields: [invoiceId], references: [id])
+  purchaseId    String?
+  purchase      Purchase?   @relation(fields: [purchaseId], references: [id])
+  amount        Decimal     @db.Decimal(15, 2)
+  paymentDate   DateTime    @default(now())
+  reference     String?
+  bankAccount   String?
+  chequeNumber  String?
+  chequeDate    DateTime?
+  utrNumber     String?
+  notes         String?
+  isVerified    Boolean     @default(true)
+  createdBy     String
+  creator       User        @relation("PaymentCreator", fields: [createdBy], references: [id])
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([paymentNumber])
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([paymentDate])
+  @@map("payments")
+}
+
+enum PaymentType {
+  RECEIVED
+  MADE
+  ADVANCE_RECEIVED
+  ADVANCE_MADE
+  REFUND_TO_CUSTOMER
+  REFUND_FROM_SUPPLIER
+}
+
+enum PaymentMode {
+  CASH
+  BANK_TRANSFER
+  NEFT
+  RTGS
+  IMPS
+  UPI
+  CHEQUE
+  DD
+  CREDIT_CARD
+  DEBIT_CARD
+}
+
+// ============================================================
+// EXPENSES
+// ============================================================
+
+model Expense {
+  id           String      @id @default(cuid())
+  expenseCode  String      @unique
+  category     String
+  subCategory  String?
+  description  String
+  amount       Decimal     @db.Decimal(15, 2)
+  expenseDate  DateTime    @default(now())
+  paymentMode  PaymentMode @default(CASH)
+  reference    String?
+  bankAccount  String?
+  vendorName   String?
+  vendorPhone  String?
+  isRecurring  Boolean     @default(false)
+  recurringDay Int?
+  notes        String?
+  receipts     String[]
+  createdBy    String
+  creator      User        @relation("ExpenseCreator", fields: [createdBy], references: [id])
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  deletedAt    DateTime?
+
+  @@index([category])
+  @@index([expenseDate])
+  @@map("expenses")
+}
+
+// ============================================================
+// ACCOUNTING
+// ============================================================
+
+model Account {
+  id          String      @id @default(cuid())
+  accountCode String      @unique
+  name        String
+  type        AccountType
+  subType     String?
+  parentId    String?
+  parent      Account?    @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children    Account[]   @relation("AccountHierarchy")
+  balance     Decimal     @default(0) @db.Decimal(15, 2)
+  description String?
+  isSystem    Boolean     @default(false)
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  transactionLines TransactionLine[]
+
+  @@index([accountCode])
+  @@index([type])
+  @@map("accounts")
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+model Transaction {
+  id          String          @id @default(cuid())
+  txnNumber   String          @unique
+  type        TransactionType
+  date        DateTime        @default(now())
+  description String
+  reference   String?
+  totalDebit  Decimal         @db.Decimal(15, 2)
+  totalCredit Decimal         @db.Decimal(15, 2)
+  isPosted    Boolean         @default(true)
+  notes       String?
+  createdBy   String
+  creator     User            @relation("TransactionCreator", fields: [createdBy], references: [id])
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  lines TransactionLine[]
+
+  @@index([txnNumber])
+  @@index([type])
+  @@index([date])
+  @@map("transactions")
+}
+
+enum TransactionType {
+  JOURNAL
+  SALES
+  PURCHASE
+  PAYMENT_IN
+  PAYMENT_OUT
+  EXPENSE
+  ADJUSTMENT
+  OPENING_BALANCE
+}
+
+model TransactionLine {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  accountId     String
+  account       Account     @relation(fields: [accountId], references: [id])
+  debit         Decimal     @default(0) @db.Decimal(15, 2)
+  credit        Decimal     @default(0) @db.Decimal(15, 2)
+  description   String?
+  sequence      Int         @default(0)
+
+  @@index([transactionId])
+  @@index([accountId])
+  @@map("transaction_lines")
+}
+
+model LedgerEntry {
+  id          String    @id @default(cuid())
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  supplierId  String?
+  supplier    Supplier? @relation(fields: [supplierId], references: [id])
+  date        DateTime  @default(now())
+  type        String
+  module      String
+  description String
+  debit       Decimal   @default(0) @db.Decimal(15, 2)
+  credit      Decimal   @default(0) @db.Decimal(15, 2)
+  balance     Decimal   @db.Decimal(15, 2)
+  reference   String?
+  referenceId String?
+  createdAt   DateTime  @default(now())
+
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([date])
+  @@map("ledger_entries")
+}
+
+// ============================================================
+// INVENTORY
+// ============================================================
+
+model StockMovement {
+  id          String       @id @default(cuid())
+  productId   String
+  product     Product      @relation(fields: [productId], references: [id])
+  type        MovementType
+  quantity    Int
+  rate        Decimal?     @db.Decimal(15, 4)
+  reference   String?
+  referenceId String?
+  module      String?
+  description String?
+  balanceBefore Int
+  balanceAfter  Int
+  createdBy   String
+  creator     User         @relation("MovementCreator", fields: [createdBy], references: [id])
+  createdAt   DateTime     @default(now())
+
+  @@index([productId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("stock_movements")
+}
+
+enum MovementType {
+  STOCK_IN
+  STOCK_OUT
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  RETURN_IN
+  RETURN_OUT
+  OPENING_STOCK
+  TRANSFER
+}
+
+// ============================================================
+// TRANSPORT
+// ============================================================
+
+model Transport {
+  id               String    @id @default(cuid())
+  transportNumber  String    @unique
+  orderId          String?   @unique
+  order            Order?    @relation(fields: [orderId], references: [id])
+  invoiceId        String?   @unique
+  invoice          Invoice?  @relation(fields: [invoiceId], references: [id])
+  vehicleNumber    String?
+  vehicleType      String?
+  driverName       String?
+  driverPhone      String?
+  transportCompany String?
+  lrNumber         String?
+  freight          Decimal   @default(0) @db.Decimal(15, 2)
+  freightPaidBy    String    @default("CONSIGNEE")
+  packages         Int?
+  weight           Float?
+  dispatchDate     DateTime?
+  expectedDelivery DateTime?
+  deliveryDate     DateTime?
+  deliveryAddress  String?
+  status           String    @default("PENDING")
+  notes            String?
+  createdBy        String
+  creator          User      @relation("TransportCreator", fields: [createdBy], references: [id])
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([transportNumber])
+  @@index([status])
+  @@map("transport")
+}
+
+// ============================================================
+// DOCUMENTS
+// ============================================================
+
+model Document {
+  id          String    @id @default(cuid())
+  name        String
+  originalName String
+  type        String
+  category    String
+  filePath    String
+  fileSize    Int?
+  mimeType    String?
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  supplierId  String?
+  supplier    Supplier? @relation(fields: [supplierId], references: [id])
+  module      String?
+  moduleId    String?
+  tags        String[]
+  description String?
+  isPublic    Boolean   @default(false)
+  uploadedBy  String
+  uploader    User      @relation("DocumentUploader", fields: [uploadedBy], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  @@index([category])
+  @@index([customerId])
+  @@index([supplierId])
+  @@map("documents")
+}
+
+// ============================================================
+// AUDIT LOGS
+// ============================================================
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  action     String
+  module     String
+  entityId   String?
+  entityType String?
+  oldData    Json?
+  newData    Json?
+  ipAddress  String?
+  userAgent  String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([module])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
